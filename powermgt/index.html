@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EnergyFlow Monitor — Factory Floor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<style>
+:root{
+  --bg:#080d1b;--bg2:#0c1322;--bg3:#101928;--card:#0f1929;--card2:#0d1724;
+  --border:#18283f;--border2:#1f3554;--accent:#f97316;--accent2:#c45a0d;
+  --accent-glow:rgba(249,115,22,.28);--green:#22c55e;--red:#ef4444;
+  --yellow:#eab308;--blue:#3b82f6;--cyan:#06b6d4;--purple:#a855f7;
+  --t1:#e8edf5;--t2:#8b9ab8;--t3:#3d4f6b;
+  --fD:'Rajdhani',sans-serif;--fM:'JetBrains Mono',monospace;--fB:'Inter',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
+html,body{height:100%;background:var(--bg);color:var(--t1);font-family:var(--fB);overflow:hidden}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+button{cursor:pointer;font-family:var(--fB)}
+
+/* NAVBAR */
+.navbar{height:56px;background:linear-gradient(90deg,#060b16,#0a1422,#060b16);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 1.1rem;position:relative;z-index:50;flex-shrink:0;box-shadow:0 2px 24px rgba(0,0,0,.5)}
+.nav-left{display:flex;align-items:center;gap:.75rem}
+.nav-back{width:28px;height:28px;border-radius:7px;border:1px solid var(--border2);background:var(--card);display:flex;align-items:center;justify-content:center;color:var(--t2);font-size:.9rem;transition:.2s;cursor:pointer}
+.nav-back:hover{border-color:var(--accent2);color:var(--accent);background:rgba(249,115,22,.08)}
+.nav-logo{display:flex;align-items:center;gap:.55rem}
+.nav-bolt{width:30px;height:30px;background:var(--accent);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:1rem;box-shadow:0 0 14px var(--accent-glow);flex-shrink:0}
+.nav-brand .title{font-family:var(--fD);font-size:1.05rem;font-weight:700;letter-spacing:.04em}
+.nav-brand .sub{font-size:.6rem;color:var(--t2);letter-spacing:.1em;text-transform:uppercase}
+.nav-right{display:flex;align-items:center;gap:.85rem}
+.sys-active{display:flex;align-items:center;gap:.4rem;color:var(--green);font-size:.75rem;font-weight:500}
+.sys-active::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 2s infinite}
+.alert-btn{display:flex;align-items:center;gap:.35rem;color:var(--t2);font-size:.78rem;padding:.25rem .6rem;border-radius:7px;border:1px solid var(--border);transition:.2s;cursor:pointer}
+.nav-prev-next{display:flex;align-items:center;gap:.35rem}
+.pn-btn{width:26px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--t2);font-size:.85rem;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.2s}
+.pn-btn:hover{border-color:var(--accent2);color:var(--accent)}
+.running-badge{display:flex;align-items:center;gap:.35rem;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.25);color:var(--green);padding:.2rem .65rem;border-radius:20px;font-size:.72rem;font-weight:500}
+.running-badge::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+
+/* LAYOUT */
+.view{display:flex;flex-direction:column;height:100vh}
+.view-body{display:flex;flex:1;overflow:hidden}
+
+/* LEFT SIDEBAR */
+.lsidebar{width:238px;flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto}
+.sb-section{padding:.85rem 1rem;border-bottom:1px solid var(--border)}
+.sb-label{font-size:.58rem;color:var(--t3);text-transform:uppercase;letter-spacing:.14em;margin-bottom:.65rem;font-weight:600}
+.total-out-icon{width:32px;height:32px;background:rgba(249,115,22,.18);border:1px solid rgba(249,115,22,.25);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:1rem;margin-bottom:.4rem}
+.growth-badge{display:inline-flex;align-items:center;gap:.25rem;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.2);color:var(--green);font-size:.65rem;font-weight:600;padding:.12rem .45rem;border-radius:20px;margin-bottom:.35rem}
+.big-kw{font-family:var(--fD);font-size:1.85rem;font-weight:700;line-height:1;margin-bottom:.2rem}
+.sb-sub{font-size:.68rem;color:var(--t2)}
+.meter-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem}
+.meter-status{font-size:.7rem;color:var(--green);font-weight:500}
+.meter-wave{font-size:1rem;color:var(--accent)}
+.meter-count{font-family:var(--fD);font-size:1.5rem;font-weight:700;margin-bottom:.15rem}
+.donut-wrap{display:flex;align-items:center;justify-content:center;padding:.5rem 0;position:relative}
+.donut-center{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.donut-pct{font-family:var(--fD);font-size:1.5rem;font-weight:700;color:var(--accent);line-height:1}
+.donut-lbl{font-size:.58rem;color:var(--t2);text-transform:uppercase;letter-spacing:.1em}
+.stat-line{display:flex;justify-content:space-between;align-items:center;padding:.3rem 0;border-bottom:1px solid rgba(24,40,63,.6)}
+.stat-line:last-child{border-bottom:none}
+.stat-line .sk{font-size:.72rem;color:var(--t2)}
+.stat-line .sv{font-family:var(--fD);font-size:.9rem;font-weight:600}
+.mach-name-big{font-family:var(--fD);font-size:1.15rem;font-weight:700;margin:.3rem 0 .15rem}
+.mach-info-row{display:flex;justify-content:space-between;padding:.28rem 0;border-bottom:1px solid rgba(24,40,63,.5)}
+.mach-info-row:last-child{border-bottom:none}
+.mi-key{font-size:.68rem;color:var(--t2)}
+.mi-val{font-family:var(--fM);font-size:.72rem;color:var(--t1)}
+.mi-val.acc{color:var(--accent)}
+.mi-val.grn{color:var(--green)}
+
+/* CENTER CANVAS */
+.center-canvas{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse at 40% 50%,#0c1830 0%,#070c1a 70%)}
+#flowSVG{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.output-node{position:absolute;left:22%;top:50%;transform:translateY(-50%);background:var(--card);border:2px solid var(--accent);border-radius:14px;padding:.85rem 1.1rem;min-width:148px;box-shadow:0 0 28px var(--accent-glow),inset 0 0 20px rgba(249,115,22,.05);z-index:10}
+.on-dot{display:flex;align-items:center;gap:.4rem;font-size:.7rem;color:var(--t2);margin-bottom:.35rem}
+.on-dot::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);animation:pulse 2s infinite}
+.on-kw{font-family:var(--fD);font-size:1.7rem;font-weight:700;line-height:1;color:var(--t1)}
+.on-kw span{font-size:.8rem;color:var(--t2);font-weight:400}
+.on-zone{font-size:.65rem;color:var(--t2);margin-top:.2rem}
+.machine-cards-panel{position:absolute;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:.6rem;padding:.8rem 1rem;z-index:10;overflow-y:auto}
+.mc-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:.65rem .85rem;width:200px;cursor:pointer;transition:all .25s ease;position:relative;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.mc-card:hover{border-color:var(--accent);box-shadow:0 0 20px var(--accent-glow),0 4px 20px rgba(0,0,0,.4)}
+.mc-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.35rem}
+.mc-dot{display:flex;align-items:center;gap:.35rem;font-size:.68rem;color:var(--t2)}
+.mc-dot::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green)}
+.mc-wave{color:var(--green);font-size:.85rem;animation:wavePulse 2s ease-in-out infinite}
+.mc-kw{font-family:var(--fD);font-size:1.25rem;font-weight:700;line-height:1}
+.mc-kw span{font-size:.72rem;color:var(--t2);font-weight:400}
+.mc-null{font-family:var(--fM);font-size:.75rem;color:var(--t3)}
+
+/* TOOLTIP */
+#hoverTooltip{position:fixed;z-index:999;pointer-events:none;background:linear-gradient(140deg,#0d1929,#0a1320);border:2px solid var(--accent);border-radius:14px;padding:1rem 1.1rem;min-width:200px;box-shadow:0 0 30px var(--accent-glow),0 8px 32px rgba(0,0,0,.6);display:none}
+.ht-name{display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--t1);font-weight:600;margin-bottom:.6rem}
+.ht-name::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.ht-kw{font-family:var(--fD);font-size:1.9rem;font-weight:700;line-height:1;margin-bottom:.5rem}
+.ht-kw span{font-size:.85rem;color:var(--t2);font-weight:400}
+
+/* RIGHT SIDEBAR */
+.rsidebar{width:210px;flex-shrink:0;background:var(--bg2);border-left:1px solid var(--border);display:flex;flex-direction:column;padding:.85rem .8rem;overflow-y:auto}
+.notif-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.85rem}
+.notif-title{font-size:.85rem;font-weight:600;display:flex;align-items:center;gap:.5rem}
+.notif-badge{background:var(--accent);color:#fff;font-size:.65rem;font-weight:700;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.notif-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:.65rem .7rem;margin-bottom:.5rem;display:flex;gap:.55rem}
+.notif-icon{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:.8rem;flex-shrink:0}
+.notif-t{font-size:.73rem;font-weight:600;margin-bottom:.1rem}
+.notif-b{font-size:.64rem;color:var(--t2);line-height:1.35}
+.notif-time{font-size:.6rem;color:var(--t3);margin-top:.2rem}
+
+/* STATUS BAR */
+.status-bar{height:58px;background:linear-gradient(90deg,#060b16,#0a1422,#060b16);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 1.5rem;gap:2.2rem;flex-shrink:0;box-shadow:0 -2px 20px rgba(0,0,0,.4)}
+.sbar-stat{display:flex;align-items:center;gap:.6rem}
+.sbar-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:.85rem}
+.sbar-lbl{font-size:.6rem;color:var(--t2);text-transform:uppercase;letter-spacing:.07em;line-height:1}
+.sbar-val{font-family:var(--fD);font-size:1rem;font-weight:700;line-height:1.2}
+
+/* DETAIL VIEW */
+.detail-main{flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.detail-content{flex:1;overflow-y:auto;padding:1.1rem}
+.detail-top-tabs{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem}
+.view-tabs-row{display:flex;gap:.4rem}
+.view-tab-btn{font-family:var(--fD);font-size:.85rem;font-weight:600;letter-spacing:.04em;padding:.38rem .9rem;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--t2);transition:all .2s;display:flex;align-items:center;gap:.35rem}
+.view-tab-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 0 12px var(--accent-glow)}
+.view-tab-btn:hover:not(.active){border-color:var(--border2);color:var(--t1)}
+.period-tabs{display:flex;gap:.3rem;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:.2rem}
+.period-tab{font-family:var(--fD);font-size:.82rem;font-weight:600;padding:.3rem .75rem;border-radius:6px;border:none;background:transparent;color:var(--t2);transition:all .2s}
+.period-tab.active{background:var(--accent);color:#fff;box-shadow:0 0 10px var(--accent-glow)}
+.period-tab:hover:not(.active){background:rgba(255,255,255,.05);color:var(--t1)}
+.date-nav{display:flex;align-items:center;gap:.55rem}
+.date-nav-btn{width:28px;height:28px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--t2);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.2s;font-size:.9rem}
+.date-nav-btn:hover{border-color:var(--accent2);color:var(--accent)}
+.date-lbl{font-family:var(--fD);font-size:1rem;font-weight:600;min-width:200px;text-align:center}
+
+/* CHART PANELS */
+.chart-panel{background:var(--card);border:1px solid var(--border);border-radius:13px;overflow:hidden;margin-bottom:.85rem;animation:fadeUp .35s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.cpanel-hdr{padding:.75rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.cpanel-title{font-family:var(--fD);font-size:.88rem;font-weight:600;display:flex;align-items:center;gap:.45rem}
+.cpanel-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s infinite}
+.cpanel-legend{display:flex;gap:.7rem;flex-wrap:wrap}
+.leg-item{display:flex;align-items:center;gap:.3rem;font-size:.65rem;color:var(--t2)}
+.leg-bar{width:12px;height:3px;border-radius:2px}
+.cpanel-body{padding:1rem}
+.cpanel-body .plotly-chart{width:100%;height:260px}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:.65rem;margin-bottom:.85rem}
+.kpi-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:.75rem .85rem;text-align:center}
+.kpi-val{font-family:var(--fD);font-size:1.5rem;font-weight:700;line-height:1}
+.kpi-lbl{font-size:.6rem;color:var(--t2);text-transform:uppercase;letter-spacing:.08em;margin-top:.2rem}
+.kpi-unit{font-size:.6rem;color:var(--t3);margin-top:.1rem}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:.85rem;margin-bottom:.85rem}
+.two-col .chart-panel{margin-bottom:0}
+.two-col .cpanel-body .plotly-chart{height:180px}
+.heat-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:.6rem .8rem .9rem}
+.heat-day-lbl{font-size:.58rem;color:var(--t3);text-align:center;padding:.2rem 0}
+.heat-cell{border-radius:5px;padding:.35rem .2rem;text-align:center;cursor:default;border:1px solid rgba(255,255,255,.04);transition:.2s;position:relative}
+.heat-cell:hover{transform:scale(1.08);z-index:2}
+.heat-dn{font-family:var(--fM);font-size:.62rem;font-weight:500}
+.heat-kwh{font-size:.55rem;color:rgba(255,255,255,.45);margin-top:.15rem}
+.heat-bar{height:2px;border-radius:2px;margin-top:.2rem;background:var(--accent)}
+.cons-grid{display:grid;grid-template-columns:1fr 1.8fr;gap:.85rem;margin-bottom:.85rem}
+.cons-grid .chart-panel{margin-bottom:0}
+.cons-grid .cpanel-body .plotly-chart{height:220px}
+.loading-msg{display:flex;align-items:center;justify-content:center;height:200px;color:var(--t3);font-size:.85rem;font-family:var(--fM)}
+.error-msg{display:flex;align-items:center;justify-content:center;height:80px;color:var(--red);font-size:.8rem;font-family:var(--fM)}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes wavePulse{0%,100%{opacity:1;transform:scaleY(1)}50%{opacity:.6;transform:scaleY(.7)}}
+</style>
+</head>
+<body>
+
+<div id="hoverTooltip">
+  <div class="ht-name" id="ht-name">Machine</div>
+  <div class="ht-kw" id="ht-kw">— <span>kW</span></div>
+</div>
+
+<!-- MAIN VIEW -->
+<div class="view" id="mainView">
+  <nav class="navbar">
+    <div class="nav-left">
+      <div class="nav-logo">
+        <div class="nav-bolt">⚡</div>
+        <div class="nav-brand">
+          <div class="title">Factory Floor</div>
+          <div class="sub">Real-time Energy Monitor</div>
+        </div>
+      </div>
+    </div>
+    <div class="nav-right">
+      <div class="sys-active">All Systems Active</div>
+      <div class="alert-btn">🔔 0 Alerts</div>
+    </div>
+  </nav>
+
+  <div class="view-body">
+    <aside class="lsidebar">
+      <div class="sb-section">
+        <div class="sb-label">Total Output</div>
+        <div class="total-out-icon">⚡</div>
+        <div class="big-kw" id="totalKw">—</div>
+        <div class="sb-sub">Real-time consumption today (power_readings)</div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Active Meters</div>
+        <div class="meter-row">
+          <div class="meter-wave">📈</div>
+          <div class="meter-status">Online</div>
+        </div>
+        <div class="meter-count" id="meterCount">— <span style="font-size:.9rem;color:var(--t2);font-weight:400">/ —</span></div>
+        <div class="sb-sub">All systems operational</div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Fleet Utilization</div>
+        <div class="donut-wrap">
+          <canvas id="utilDonut" width="130" height="130"></canvas>
+          <div class="donut-center">
+            <div class="donut-pct" id="utilPct">—</div>
+            <div class="donut-lbl">Capacity</div>
+          </div>
+        </div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Fleet Statistics</div>
+        <div class="stat-line"><span class="sk">Machines</span><span class="sv" id="statMachines">—</span></div>
+        <div class="stat-line"><span class="sk">Online</span><span class="sv" style="color:var(--green)" id="statOnline">—</span></div>
+        <div class="stat-line"><span class="sk">No Data</span><span class="sv" style="color:var(--t3)" id="statNoData">—</span></div>
+        <div class="stat-line"><span class="sk">Last Refresh</span><span class="sv" style="font-size:.7rem" id="statRefresh">—</span></div>
+      </div>
+    </aside>
+
+    <div class="center-canvas" id="centerCanvas">
+      <svg id="flowSVG"></svg>
+      <div class="output-node" id="outputNode" onclick="openMainMeterDetail()" style="cursor:pointer">
+      <div class="on-dot">MAIN METER</div>
+      <div style="margin-bottom:.35rem">
+        <div style="font-size:.58rem;color:var(--t2);text-transform:uppercase;letter-spacing:.08em">Main Meter</div>
+        <div class="on-kw" id="outputKw">— <span>kWh</span></div>
+      </div>
+      <div style="margin-bottom:.35rem">
+        <div style="font-size:.58rem;color:var(--t2);text-transform:uppercase;letter-spacing:.08em">Sub Meters Total</div>
+        <div class="on-kw" id="submeterTotal" style="font-size:1.2rem">— <span style="font-size:.7rem;color:var(--t2)">kWh</span></div>
+      </div>
+      <div style="margin-bottom:.35rem">
+        <div style="font-size:.58rem;color:var(--t2);text-transform:uppercase;letter-spacing:.08em">Difference</div>
+        <div class="on-kw" id="meterDiff" style="font-size:1rem">— <span style="font-size:.7rem;color:var(--t2)">kWh</span></div>
+      </div>
+      <div id="balanceBadge" style="display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .6rem;border-radius:20px;font-size:.7rem;font-weight:600;margin-top:.2rem">—</div>
+      <div class="on-zone">power_readings</div>
+    </div>
+      <div class="machine-cards-panel" id="machineCardsPanel">
+        <div class="loading-msg">Loading machines…</div>
+      </div>
+    </div>
+
+    <aside class="rsidebar">
+      <div class="notif-head">
+        <div class="notif-title">🔔 Notifications <div class="notif-badge">1</div></div>
+      </div>
+      <div class="notif-card">
+        <div class="notif-icon" style="background:rgba(34,197,94,.15);color:var(--green)">✅</div>
+        <div>
+          <div class="notif-t">System Online</div>
+          <div class="notif-b">All meters connected</div>
+          <div class="notif-time">Just now</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="status-bar">
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(249,115,22,.15);color:var(--accent)">⚡</div>
+      <div><div class="sbar-lbl">Total Output</div><div class="sbar-val" style="color:var(--accent)" id="sbTotalPow">—</div></div>
+    </div>
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(34,197,94,.12);color:var(--green)">🔧</div>
+      <div><div class="sbar-lbl">Machines</div><div class="sbar-val" style="color:var(--green)" id="sbMachines">—</div></div>
+    </div>
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(59,130,246,.12);color:var(--blue)">🕐</div>
+      <div><div class="sbar-lbl">Last Updated</div><div class="sbar-val" style="color:var(--blue)" id="sbTime">—</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL VIEW -->
+<div class="view" id="detailView" style="display:none">
+  <nav class="navbar">
+    <div class="nav-left">
+      <div class="nav-back" onclick="showMain()">←</div>
+      <div class="nav-logo">
+        <div class="nav-bolt">⚡</div>
+        <div class="nav-brand">
+          <div class="title" id="dtNavName">Machine Detail</div>
+          <div class="sub">Machine Detail View</div>
+        </div>
+      </div>
+      <div class="nav-prev-next">
+        <div class="pn-btn" onclick="navigateMachine(-1)">‹</div>
+        <div class="pn-btn" onclick="navigateMachine(1)">›</div>
+      </div>
+    </div>
+    <div class="nav-right">
+      <div class="running-badge">Running</div>
+      <div class="alert-btn">🔔 0 Alerts</div>
+    </div>
+  </nav>
+
+  <div class="view-body">
+    <aside class="lsidebar">
+      <div class="sb-section">
+        <div class="sb-label">Machine Information</div>
+        <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.5rem">
+          <div class="total-out-icon" style="width:28px;height:28px;font-size:.85rem;margin-bottom:0">⚡</div>
+          <div class="running-badge" style="font-size:.65rem">Running</div>
+        </div>
+        <div class="mach-name-big" id="dtMachName">—</div>
+        <div style="margin-top:.5rem">
+          <div class="mach-info-row"><span class="mi-key">Table Name</span><span class="mi-val acc" id="dtTableName">—</span></div>
+          <div class="mach-info-row"><span class="mi-key">Current Power</span><span class="mi-val" id="dtCurPow">—</span></div>
+          <div class="mach-info-row"><span class="mi-key">Latest kWh</span><span class="mi-val" id="dtLatestKwh">—</span></div>
+          <div class="mach-info-row"><span class="mi-key">Last Reading</span><span class="mi-val" id="dtLastTs">—</span></div>
+        </div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Fleet Status</div>
+        <div class="meter-row">
+          <div class="meter-wave">📈</div>
+          <div class="meter-status">Online</div>
+        </div>
+        <div class="meter-count" id="dtMeterCount">—</div>
+        <div class="sb-sub">machines in fleet</div>
+      </div>
+      <!-- <div class="sb-section">
+        <div class="sb-label">Machine Utilization</div>
+        <div class="donut-wrap">
+          <canvas id="dtUtilDonut" width="120" height="120"></canvas>
+          <div class="donut-center">
+            <div class="donut-pct" id="dtUtilPct">—</div>
+            <div class="donut-lbl">kWH</div>
+          </div>
+        </div>
+      </div> -->
+    </aside>
+
+    <div class="detail-main">
+      <div class="detail-content" id="detailContent">
+        <div class="detail-top-tabs">
+          <div class="view-tabs-row">
+            <button class="view-tab-btn active" id="tabCal" onclick="setDetailTab('calendar')">📅 Calendar View</button>
+            <button class="view-tab-btn" id="tabCons" onclick="setDetailTab('consumption')">⚡ Consumption View</button>
+          </div>
+          <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+            <div class="date-nav" id="dateNavWrap">
+              <button class="date-nav-btn" onclick="navigateDate(-1)">‹</button>
+              <div class="date-lbl" id="dateLbl">—</div>
+              <button class="date-nav-btn" onclick="navigateDate(1)">›</button>
+            </div>
+            <div class="period-tabs" id="periodTabsWrap">
+              <button class="period-tab active" id="ptDay" onclick="setPeriod('day')">Day</button>
+              <button class="period-tab" id="ptWeek" onclick="setPeriod('week')">Week</button>
+              <button class="period-tab" id="ptMonth" onclick="setPeriod('month')">Month</button>
+            </div>
+          </div>
+        </div>
+        <div id="chartArea"><div class="loading-msg">Loading data…</div></div>
+      </div>
+    </div>
+
+    <aside class="rsidebar">
+      <div class="notif-head">
+        <div class="notif-title">🔔 Notifications <div class="notif-badge">1</div></div>
+      </div>
+      <div class="notif-card">
+        <div class="notif-icon" style="background:rgba(34,197,94,.15);color:var(--green)">✅</div>
+        <div>
+          <div class="notif-t">System Online</div>
+          <div class="notif-b">All meters connected</div>
+          <div class="notif-time">Just now</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="status-bar">
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(249,115,22,.15);color:var(--accent)">⚡</div>
+      <div><div class="sbar-lbl">Current Consumption</div><div class="sbar-val" style="color:var(--accent)" id="dtSbPow">—</div></div>
+    </div>
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(34,197,94,.12);color:var(--green)">📊</div>
+      <div><div class="sbar-lbl">kWh Today</div><div class="sbar-val" style="color:var(--green)" id="dtSbKwh">—</div></div>
+    </div>
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(59,130,246,.12);color:var(--blue)">🕐</div>
+      <div><div class="sbar-lbl">Last Reading</div><div class="sbar-val" style="color:var(--blue)" id="dtSbTime">—</div></div>
+    </div>
+  </div>
+</div>
+<!-- MAIN METER DETAIL VIEW -->
+<div class="view" id="mainMeterView" style="display:none">
+  <nav class="navbar">
+    <div class="nav-left">
+      <div class="nav-back" onclick="closeMainMeterDetail()">←</div>
+      <div class="nav-logo">
+        <div class="nav-bolt">⚡</div>
+        <div class="nav-brand">
+          <div class="title">Main Meter — power_readings</div>
+          <div class="sub">Consumption Detail View</div>
+        </div>
+      </div>
+    </div>
+    <div class="nav-right">
+      <div class="running-badge">Live</div>
+      <div class="alert-btn">🔔 0 Alerts</div>
+    </div>
+  </nav>
+
+  <div class="view-body">
+    <aside class="lsidebar">
+      <div class="sb-section">
+        <div class="sb-label">Main Meter</div>
+        <div class="total-out-icon">⚡</div>
+        <div class="big-kw" id="mmTotalKwh">—</div>
+        <div class="sb-sub">Total consumption</div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Sub Meters Total</div>
+        <div class="big-kw" style="font-size:1.4rem" id="mmSubTotal">—</div>
+        <div class="sb-sub">Combined sub meter kWh</div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Difference</div>
+        <div class="big-kw" style="font-size:1.4rem" id="mmDiff">—</div>
+        <div id="mmBadge" style="display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .6rem;border-radius:20px;font-size:.7rem;font-weight:600;margin-top:.4rem">—</div>
+      </div>
+    </aside>
+
+    <div class="detail-main">
+      <div class="detail-content">
+        <div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:1rem;gap:.6rem">
+          <div class="date-nav">
+            <button class="date-nav-btn" onclick="navigateMMDate(-1)">‹</button>
+            <div class="date-lbl" id="mmDateLbl">—</div>
+            <button class="date-nav-btn" onclick="navigateMMDate(1)">›</button>
+          </div>
+        </div>
+        <div id="mmChartArea"><div class="loading-msg">Loading…</div></div>
+      </div>
+    </div>
+
+    <aside class="rsidebar">
+      <div class="notif-head">
+        <div class="notif-title">🔔 Live Feed <div class="notif-badge" id="mmLiveBadge">●</div></div>
+      </div>
+      <div class="notif-card">
+        <div class="notif-icon" style="background:rgba(249,115,22,.15);color:var(--accent)">⚡</div>
+        <div>
+          <div class="notif-t">Auto Refresh</div>
+          <div class="notif-b">Updates every 5 seconds</div>
+          <div class="notif-time" id="mmLastRefresh">—</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="status-bar">
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(249,115,22,.15);color:var(--accent)">⚡</div>
+      <div><div class="sbar-lbl">Main Meter</div><div class="sbar-val" style="color:var(--accent)" id="mmSbMain">—</div></div>
+    </div>
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(34,197,94,.12);color:var(--green)">📊</div>
+      <div><div class="sbar-lbl">Sub Meters Total</div><div class="sbar-val" style="color:var(--green)" id="mmSbSub">—</div></div>
+    </div>
+    <div class="sbar-stat">
+      <div class="sbar-icon" style="background:rgba(59,130,246,.12);color:var(--blue)">🕐</div>
+      <div><div class="sbar-lbl">Last Updated</div><div class="sbar-val" style="color:var(--blue)" id="mmSbTime">—</div></div>
+    </div>
+  </div>
+</div>
+<script>
+/* const API = 'http://localhost:5000/api'; */
+const API = 'https://richardson-win-before-cardiovascular.trycloudflare.com/api';
+const CARD_COLORS = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#a855f7','#ec4899','#14b8a6','#f59e0b'];
+
+// ── STATE ──
+const S = {
+  machines: [],
+  outputKw: null,
+  machIdx: 0,
+  period: 'day',
+  tab: 'calendar',
+  date: new Date(),
+};
+
+let particles = [], animId = null, pathEls = [];
+
+// ── PLOTLY THEME BASE ──
+// All Plotly charts share this dark theme config matching the original CSS palette
+const PLY_BG      = 'rgba(0,0,0,0)';   // transparent so .card background shows
+const PLY_PAPER   = 'rgba(0,0,0,0)';
+const PLY_GRID    = 'rgba(255,255,255,0.05)';
+const PLY_TICK    = '#8b9ab8';
+const PLY_FONT    = {family:"'Inter',sans-serif", color:'#8b9ab8', size:9};
+const PLY_MARGIN  = {l:50, r:20, t:10, b:40};
+const PLY_MARGIN_SLIM = {l:50, r:20, t:8, b:36};
+
+function plyLayout(extra){
+  return Object.assign({
+    paper_bgcolor: PLY_PAPER,
+    plot_bgcolor:  PLY_BG,
+    font: PLY_FONT,
+    margin: PLY_MARGIN,
+    xaxis: {
+      gridcolor: PLY_GRID,
+      tickfont: {color: PLY_TICK, size:9},
+      linecolor: 'rgba(255,255,255,0.07)',
+      zerolinecolor: 'rgba(255,255,255,0.07)'
+    },
+    yaxis: {
+      gridcolor: PLY_GRID,
+      tickfont: {color: PLY_TICK, size:9},
+      linecolor: 'rgba(255,255,255,0.07)',
+      zerolinecolor: 'rgba(255,255,255,0.07)'
+    },
+    legend: {font:{color:'#8b9ab8', size:9}},
+    hoverlabel: {
+      bgcolor:'rgba(7,13,26,0.96)',
+      bordercolor:'rgba(249,115,22,0.3)',
+      font:{color:'#e8edf5', size:10, family:"'Inter',sans-serif"}
+    },
+    autosize: true,
+    showlegend: false
+  }, extra || {});
+}
+
+const PLY_CONFIG = {
+  displayModeBar: false,
+  responsive: true
+};
+
+// ── UTILS ──
+function fmtKw(v){ if(v===null||v===undefined) return '—'; return v.toFixed(2)+' kWh'; }
+function fmtTime(ts){ if(!ts) return '—'; const d=new Date(ts); return d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}); }
+function machColor(i){ return CARD_COLORS[i % CARD_COLORS.length]; }
+
+// ── DONUT (canvas — unchanged, sidebar only) ──
+function drawDonut(id, pct, color, max=100){
+  const canvas=document.getElementById(id); if(!canvas) return;
+  const ctx=canvas.getContext('2d');
+  const w=canvas.width,h=canvas.height,cx=w/2,cy=h/2,r=Math.min(w,h)/2-10,lw=10;
+  ctx.clearRect(0,0,w,h);
+  ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,Math.PI*1.5);
+  ctx.strokeStyle='rgba(255,255,255,.07)'; ctx.lineWidth=lw; ctx.stroke();
+  const ratio = Math.min(pct/max, 1);
+  ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+ratio*Math.PI*2);
+  ctx.strokeStyle=color; ctx.lineWidth=lw; ctx.lineCap='round'; ctx.stroke();
+}
+
+// ── FETCH MAIN DATA ──
+async function fetchMachines(){
+  try {
+    const res = await fetch(`${API}/machines`);
+    const data = await res.json();
+    if(data.error) throw new Error(data.error);
+    S.machines = data.machines;
+    S.outputKw = data.output_kw;
+    S.submeterTotal = data.submeter_total;
+    S.diff = data.diff;
+    S.balanced = data.balanced;
+    renderMain(data);
+    scheduleRefresh();
+  } catch(e) {
+    document.getElementById('machineCardsPanel').innerHTML =
+      `<div class="error-msg">⚠ API Error: ${e.message}<br><small>Make sure api.py is running on port 5000</small></div>`;
+  }
+}
+
+function scheduleRefresh(){
+  setTimeout(fetchMachines, 5000);
+}
+
+// ── RENDER MAIN ──
+function renderMain(data){
+  const machines = S.machines;
+  const total = machines.length;
+  const online = machines.filter(m => m.kw !== null).length;
+  const noData = total - online;
+  const now = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+
+  const fmt = (v) => (v !== null && v !== undefined) ? Number(v).toFixed(3) : '—';
+
+  // Main meter
+  document.getElementById('outputKw').innerHTML = `${fmt(S.outputKw)} <span>kWh</span>`;
+  document.getElementById('totalKw').textContent = S.outputKw !== null && S.outputKw !== undefined ? fmt(S.outputKw)+' kWh' : '—';
+  document.getElementById('sbTotalPow').textContent = S.outputKw !== null && S.outputKw !== undefined ? fmt(S.outputKw)+' kWh' : '—';
+
+  // Submeter
+  const submeterTotal = data.submeter_total ?? null;
+  const diff = data.diff ?? null;
+  const balanced = data.balanced ?? null;
+
+  document.getElementById('submeterTotal').innerHTML =
+    `${fmt(submeterTotal)} <span style="font-size:.7rem;color:var(--t2)">kWh</span>`;
+
+  document.getElementById('meterDiff').innerHTML =
+    `${fmt(diff)} <span style="font-size:.7rem;color:var(--t2)">kWh</span>`;
+
+  const badge = document.getElementById('balanceBadge');
+  if(diff !== null){
+    if(balanced){
+      badge.style.background = 'rgba(34,197,94,.15)';
+      badge.style.border = '1px solid rgba(34,197,94,.3)';
+      badge.style.color = 'var(--green)';
+      badge.textContent = '✅ Balanced';
+    } else {
+      badge.style.background = 'rgba(239,68,68,.15)';
+      badge.style.border = '1px solid rgba(239,68,68,.3)';
+      badge.style.color = 'var(--red)';
+      badge.textContent = '⚠ Not Balanced';
+    }
+  } else {
+    badge.style.background = 'transparent';
+    badge.style.border = '1px solid var(--border)';
+    badge.style.color = 'var(--t3)';
+    badge.textContent = '—';
+  }
+
+  // Sidebar stats
+  document.getElementById('meterCount').innerHTML = `${online} <span style="font-size:.9rem;color:var(--t2);font-weight:400">/ ${total}</span>`;
+  document.getElementById('statMachines').textContent = total;
+  document.getElementById('statOnline').textContent = online;
+  document.getElementById('statNoData').textContent = noData;
+  document.getElementById('statRefresh').textContent = now;
+  document.getElementById('sbMachines').textContent = `${total}`;
+  document.getElementById('sbTime').textContent = now;
+  document.getElementById('dtMeterCount').textContent = total;
+
+  // Donut
+  const util = total > 0 ? Math.round((online/total)*100) : 0;
+  document.getElementById('utilPct').textContent = util+'%';
+  drawDonut('utilDonut', util, '#f97316');
+
+  // Machine cards
+  const panel = document.getElementById('machineCardsPanel');
+  if(machines.length === 0){
+    panel.innerHTML = '<div class="loading-msg">No machine tables found</div>';
+    return;
+  }
+  panel.innerHTML = machines.map((m,i) => `
+    <div class="mc-card" data-idx="${i}"
+      onmouseenter="showTooltip(event,${i})"
+      onmouseleave="hideTooltip()"
+      onclick="openDetail(${i})">
+      <div class="mc-card-top">
+        <div class="mc-dot">${m.name}</div>
+        <div class="mc-wave">⚡</div>
+      </div>
+      ${m.kw !== null && m.kw !== undefined
+        ? `<div class="mc-kw">${Number(m.kw).toFixed(3)} <span>kWh</span></div>`
+        : `<div class="mc-null">No data</div>`}
+    </div>
+  `).join('');
+    setTimeout(buildFlow, 150);
+  //requestAnimationFrame(()=>requestAnimationFrame(buildFlow)); 
+}
+
+// ── FLOW ANIMATION ──
+function stopAnim(){ if(animId){cancelAnimationFrame(animId);animId=null;} }
+
+function buildFlow(){
+  stopAnim();
+  const svg=document.getElementById('flowSVG');
+  svg.innerHTML=''; particles=[]; pathEls=[];
+  const canvas=document.getElementById('centerCanvas');
+  const outNode=document.getElementById('outputNode');
+  const cards=document.querySelectorAll('.mc-card');
+  if(!outNode||cards.length===0) return;
+  const cRect=canvas.getBoundingClientRect();
+  const oRect=outNode.getBoundingClientRect();
+  const startX=oRect.right-cRect.left;
+  const startY=oRect.top+oRect.height/2-cRect.top;
+
+  cards.forEach((card,i)=>{
+    const m=S.machines[i]; if(!m) return;
+    const color=machColor(i);
+    const cR=card.getBoundingClientRect();
+    const ex=cR.left-cRect.left;
+    const ey=cR.top+cR.height/2-cRect.top;
+    const cx1=startX+(ex-startX)*0.55, cy1=startY;
+    const cx2=startX+(ex-startX)*0.45, cy2=ey;
+    const d=`M${startX},${startY} C${cx1},${cy1} ${cx2},${cy2} ${ex},${ey}`;
+
+    const glow=document.createElementNS('http://www.w3.org/2000/svg','path');
+    glow.setAttribute('d',d); glow.setAttribute('stroke',color);
+    glow.setAttribute('stroke-width','6'); glow.setAttribute('fill','none'); glow.setAttribute('opacity','0.12');
+    svg.appendChild(glow);
+
+    const line=document.createElementNS('http://www.w3.org/2000/svg','path');
+    line.setAttribute('d',d); line.setAttribute('stroke',color);
+    line.setAttribute('stroke-width','1.5'); line.setAttribute('fill','none'); line.setAttribute('opacity','0.55');
+    svg.appendChild(line);
+
+    const movePath=document.createElementNS('http://www.w3.org/2000/svg','path');
+    movePath.setAttribute('d',d); movePath.setAttribute('fill','none'); movePath.setAttribute('stroke','none');
+    svg.appendChild(movePath); pathEls.push(movePath);
+
+    const kw = m.kw || 10;
+    const numP=Math.max(2,Math.ceil(kw/15));
+    const speed=0.0008+(kw/600);
+    const pSize=2.5+(kw/80)*2;
+
+    for(let p=0;p<numP;p++){
+      const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      circle.setAttribute('r',pSize); circle.setAttribute('fill',color);
+      circle.style.filter=`drop-shadow(0 0 ${pSize+2}px ${color})`;
+      svg.appendChild(circle);
+      particles.push({el:circle,path:movePath,t:p/numP,speed:speed*(0.85+Math.random()*0.3)});
+    }
+  });
+  runAnim();
+}
+
+function runAnim(){
+  particles.forEach(p=>{
+    p.t+=p.speed; if(p.t>=1) p.t-=1;
+    try{
+      const len=p.t*p.path.getTotalLength();
+      const pt=p.path.getPointAtLength(len);
+      p.el.setAttribute('cx',pt.x); p.el.setAttribute('cy',pt.y);
+    }catch(e){}
+  });
+  animId=requestAnimationFrame(runAnim);
+}
+
+// ── TOOLTIP ──
+function showTooltip(e,idx){
+  const m=S.machines[idx];
+  document.getElementById('ht-name').textContent=m.name;
+  document.getElementById('ht-kw').innerHTML=m.kw!==null?`${m.kw.toFixed(2)} <span>kWh today</span>`: `— <span>kWh today</span>`;
+  const tt=document.getElementById('hoverTooltip');
+  tt.style.display='block'; posTooltip(e);
+}
+function hideTooltip(){ document.getElementById('hoverTooltip').style.display='none'; }
+function posTooltip(e){
+  const tt=document.getElementById('hoverTooltip');
+  let x=e.clientX+18,y=e.clientY-30;
+  if(x+240>window.innerWidth) x=e.clientX-260;
+  if(y+120>window.innerHeight) y=window.innerHeight-130;
+  tt.style.left=x+'px'; tt.style.top=y+'px';
+}
+document.addEventListener('mousemove',e=>{
+  if(document.getElementById('hoverTooltip').style.display==='block') posTooltip(e);
+});
+
+// ── OPEN DETAIL ──
+async function openDetail(idx){
+  S.machIdx=idx; S.period='day'; S.tab='calendar'; S.date=new Date();
+  hideTooltip(); stopAnim();
+  document.getElementById('mainView').style.display='none';
+  document.getElementById('detailView').style.display='flex';
+  const m=S.machines[idx];
+  document.getElementById('dtNavName').textContent=m.name;
+  document.getElementById('dtMachName').textContent=m.name;
+  document.getElementById('dtTableName').textContent=m.name;
+  document.getElementById('dtCurPow').textContent=fmtKw(m.kw);
+  document.getElementById('dtSbPow').textContent=fmtKw(m.kw);
+  updateDateLabel();
+  await loadDetailStats(m.name);
+  await renderChartArea();
+}
+
+async function loadDetailStats(tableName){
+  try {
+    const date = dateStr(S.date);
+
+    const rawRes = await fetch(`${API}/machine/${tableName}/raw_day?date=${date}`);
+    const rawData = await rawRes.json();
+    const readings = rawData.readings || [];
+
+    if(readings.length > 0){
+      const lastReading = readings[readings.length - 1];
+      const firstReading = readings[0];
+
+      document.getElementById('dtLatestKwh').textContent =
+        Number(lastReading.kwh).toFixed(2) + ' kWh';
+
+      document.getElementById('dtLastTs').textContent =
+        lastReading.time_label || fmtTime(lastReading.created_at);
+      document.getElementById('dtSbTime').textContent =
+        lastReading.time_label || fmtTime(lastReading.created_at);
+
+      const consumption = Math.max(0, parseFloat(lastReading.kwh) - parseFloat(firstReading.kwh));
+      document.getElementById('dtSbKwh').textContent = consumption.toFixed(2) + ' kWh';
+    }
+
+    const powerRes = await fetch(`${API}/machine/${tableName}/range?start=${date}&end=${date}&period=day`);
+    const powerData = await powerRes.json();
+    const kwSeries = powerData.kw_series || [];
+
+    if(kwSeries.length > 0){
+      const lastKw = kwSeries[kwSeries.length - 1].kw;
+
+      document.getElementById('dtCurPow').textContent = fmtKw(lastKw);
+      document.getElementById('dtSbPow').textContent = fmtKw(lastKw);
+
+      const kw = Math.abs(lastKw);
+      document.getElementById('dtUtilPct').textContent = kw.toFixed(1);
+      drawDonut('dtUtilDonut', kw, '#f97316', 100);
+    }
+
+  } catch(e){ console.warn('Stats error', e); }
+}
+
+function showMain(){
+  document.getElementById('detailView').style.display='none';
+  document.getElementById('mainView').style.display='flex';
+  requestAnimationFrame(()=>requestAnimationFrame(buildFlow));
+}
+
+function navigateMachine(dir){
+  const n=S.machines.length; if(n===0) return;
+  S.machIdx=(S.machIdx+dir+n)%n;
+  openDetail(S.machIdx);
+}
+
+// ── DETAIL TABS / PERIOD ──
+function setDetailTab(t){
+  S.tab=t;
+  document.getElementById('tabCal').classList.toggle('active',t==='calendar');
+  document.getElementById('tabCons').classList.toggle('active',t==='consumption');
+  document.getElementById('periodTabsWrap').style.visibility=t==='consumption'?'hidden':'visible';
+  document.getElementById('dateNavWrap').style.visibility=t==='consumption'?'hidden':'visible';
+  renderChartArea();
+}
+function setPeriod(p){
+  S.period=p;
+  ['day','week','month'].forEach(x=>{
+    document.getElementById('pt'+x.charAt(0).toUpperCase()+x.slice(1)).classList.toggle('active',x===p);
+  });
+  updateDateLabel(); renderChartArea();
+}
+function navigateDate(dir){
+  if(S.period==='day') S.date.setDate(S.date.getDate()+dir);
+  else if(S.period==='week') S.date.setDate(S.date.getDate()+dir*7);
+  else S.date.setMonth(S.date.getMonth()+dir);
+  updateDateLabel();
+  renderChartArea();
+}
+function updateDateLabel(){
+  const d=S.date;
+  if(S.period==='day')
+    document.getElementById('dateLbl').textContent=d.toLocaleDateString('en-IN',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  else if(S.period==='week'){
+    const s=new Date(d); s.setDate(d.getDate()-d.getDay());
+    const e=new Date(s); e.setDate(s.getDate()+6);
+    document.getElementById('dateLbl').textContent=
+      s.toLocaleDateString('en-IN',{day:'2-digit',month:'short'})+' – '+
+      e.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  } else {
+    document.getElementById('dateLbl').textContent=d.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  }
+}
+
+function dateStr(d){ return d.toISOString().slice(0,10); }
+function weekStart(d){ const s=new Date(d); s.setDate(d.getDate()-d.getDay()); return dateStr(s); }
+function weekEnd(d){ const s=new Date(d); s.setDate(d.getDate()-d.getDay()+6); return dateStr(s); }
+function monthStart(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`; }
+function monthEnd(d){
+  const last=new Date(d.getFullYear(),d.getMonth()+1,0);
+  return dateStr(last);
+}
+
+// ── RENDER CHART AREA ──
+async function renderChartArea(){
+  // Purge all existing Plotly charts
+  document.querySelectorAll('.plotly-chart').forEach(el => {
+    try { Plotly.purge(el); } catch(e){}
+  });
+  const area=document.getElementById('chartArea');
+  area.innerHTML='<div class="loading-msg">Loading data…</div>';
+  const m=S.machines[S.machIdx];
+  if(!m){ area.innerHTML='<div class="error-msg">No machine selected</div>'; return; }
+
+  if(S.tab==='consumption'){
+    await renderConsumptionView(area, m.name);
+  } else if(S.period==='day'){
+    await renderDayView(area, m.name);
+    await loadDetailStats(m.name);
+  } else if(S.period==='week'){
+    await renderWeekView(area, m.name);
+  } else {
+    await renderMonthView(area, m.name);
+  }
+}
+
+// ══════════════════════════════════════
+// DAY VIEW  — Plotly
+// ══════════════════════════════════════
+async function renderDayView(area, tableName){
+  const date = dateStr(S.date);
+  let rawData, powerData;
+
+  try {
+    const rawRes = await fetch(`${API}/machine/${tableName}/raw_day?date=${date}`);
+    rawData = await rawRes.json();
+    const powerRes = await fetch(`${API}/machine/${tableName}/range?start=${date}&end=${date}&period=day`);
+    powerData = await powerRes.json();
+  } catch(e) {
+    area.innerHTML = `<div class="error-msg">⚠ ${e.message}</div>`;
+    return;
+  }
+
+  let rawReadings = rawData.readings || [];
+  const kwSeries = powerData.kw_series || [];
+
+  // 🔥 FIX: Process readings - First value = actual kWh, rest = differences
+  
+
+  if(rawReadings.length === 0 && kwSeries.length === 0){
+    area.innerHTML = '<div class="loading-msg" style="height:300px">No data for this day</div>';
+    return;
+  }
+
+  // Smart sampling for raw kWh
+  let sampledLabels = [], sampledKwhValues = [];
+  if(rawReadings.length > 0){
+    const maxPoints = 200;
+    const step = Math.max(1, Math.ceil(rawReadings.length / maxPoints));
+    for(let i = 0; i < rawReadings.length; i += step){
+      sampledLabels.push(rawReadings[i].time_label);
+      // For display: show actual first value, then differences
+      sampledKwhValues.push(parseFloat(rawReadings[i].kwh));
+    }
+    if(rawReadings.length % step !== 0){
+      const last = rawReadings[rawReadings.length - 1];
+      sampledLabels.push(last.time_label);
+      sampledKwhValues.push(parseFloat(last.kwh));
+    }
+  }
+
+  // Calculate stats correctly
+  const allKwhValues = rawReadings.map(r => parseFloat(r.kwh));
+  const firstValue = allKwhValues[0] || 0;
+  const lastValue  = allKwhValues[allKwhValues.length - 1] || 0;
+
+  // CORRECT: last meter reading minus first meter reading
+  const totalConsumption = Math.max(0, lastValue - firstValue);
+
+  // Consecutive differences for avg/peak/min
+  const diffs = [];
+  for(let i = 1; i < allKwhValues.length; i++){
+      const d = allKwhValues[i] - allKwhValues[i-1];
+      if(d >= 0) diffs.push(d);
+  }
+
+  const peakValue = diffs.length ? Math.max(...diffs).toFixed(3) : '0';
+  const minValue  = diffs.length ? Math.min(...diffs).toFixed(3) : '0';
+  const avgValue = allKwhValues.length > 0 
+      ? (allKwhValues.reduce((a,b) => a+b, 0) / allKwhValues.length).toFixed(3) 
+      : '0';
+
+  const kwData = kwSeries.map(r => r.kw);
+  const avgKw = kwData.length ? (kwData.reduce((a,b)=>a+b,0)/kwData.length).toFixed(3) : '0';
+  const peakKw = kwData.length ? Math.max(...kwData).toFixed(3) : '0';
+  const minKw = kwData.length ? Math.min(...kwData).toFixed(3) : '0';
+
+  area.innerHTML = `
+    <div class="kpi-row" style="grid-template-columns: repeat(7, 1fr);">
+      <div class="kpi-card"><div class="kpi-val" style="color:var(--blue)">${rawReadings.length}</div><div class="kpi-lbl">Readings</div><div class="kpi-unit">today</div></div>
+      <div class="kpi-card"><div class="kpi-val" style="color:var(--cyan)">${firstValue}</div><div class="kpi-lbl">Start Value</div><div class="kpi-unit">kWh (Actual)</div></div>
+      <div class="kpi-card"><div class="kpi-val" style="color:var(--accent)">${avgKw}</div><div class="kpi-lbl">Avg Power</div><div class="kpi-unit">kWh</div></div>
+      <div class="kpi-card"><div class="kpi-val" style="color:var(--red)">${peakKw}</div><div class="kpi-lbl">Peak Power</div><div class="kpi-unit">kWh</div></div>
+      <div class="kpi-card"><div class="kpi-val" style="color:var(--green)">${minKw}</div><div class="kpi-lbl">Min Power</div><div class="kpi-unit">kWh</div></div>
+      <div class="kpi-card"><div class="kpi-val" style="color:var(--purple)">${totalConsumption.toFixed(3)}</div><div class="kpi-lbl">Total Consumed</div><div class="kpi-unit">kWh</div></div>
+      <div class="kpi-card"><div class="kpi-val" style="color:var(--yellow)">${avgValue}</div><div class="kpi-lbl">Avg kwh Reading</div><div class="kpi-unit">kWh</div></div>
+    </div>
+
+    <!-- CHART 1: Power (kW) -->
+    <div class="chart-panel">
+      <div class="cpanel-hdr">
+        <div class="cpanel-title">
+          <div class="cpanel-dot" style="background:var(--accent)"></div>
+          Power (kWH) — Today's Profile
+        </div>
+        <div class="cpanel-legend">
+          <div class="leg-item"><div class="leg-bar" style="background:#ef4444"></div>Rising</div>
+          <div class="leg-item"><div class="leg-bar" style="background:#22c55e"></div>Falling</div>
+          <div class="leg-item"><div class="leg-bar" style="background:#8b9ab8;border-style:dashed"></div>Average</div>
+        </div>
+      </div>
+      <div class="cpanel-body">
+        <div id="powerChart" class="plotly-chart"></div>
+      </div>
+    </div>
+
+    <!-- CHART 2: Energy Reading (First = Actual kWh, Rest = Differences) -->
+    <div class="chart-panel">
+      <div class="cpanel-hdr">
+        <div class="cpanel-title">
+          <div class="cpanel-dot" style="background:var(--cyan)"></div>
+          Energy Readings — First: Actual kWh, Rest: Consumption between readings
+        </div>
+        <div class="cpanel-legend">
+          <div class="leg-item"><div class="leg-bar" style="background:var(--cyan)"></div>kWh Value</div>
+        </div>
+      </div>
+      <div class="cpanel-body">
+        <div id="rawKwhChart" class="plotly-chart" style="height:280px"></div>
+      </div>
+    </div>
+  `;
+
+  await new Promise(resolve => setTimeout(resolve, 60));
+
+  // CHART 1: Power (kW)
+  if(kwSeries.length > 0){
+    const kwLabels = kwSeries.map(r => r.ts);
+    const kwValues = kwSeries.map(r => r.kw);
+    const avg = parseFloat(avgKw);
+
+    const segTraces = [];
+    for(let i = 1; i < kwValues.length; i++){
+      const rising = kwValues[i] >= kwValues[i-1];
+      segTraces.push({
+        x: [kwLabels[i-1], kwLabels[i]],
+        y: [kwValues[i-1], kwValues[i]],
+        mode: 'lines',
+        line: { color: rising ? '#ef4444' : '#22c55e', width: 2.5, shape:'spline', smoothing:0.5 },
+        hoverinfo: 'skip',
+        showlegend: false
+      });
+    }
+
+    const fillTrace = {
+      x: kwLabels,
+      y: kwValues,
+      mode: 'lines',
+      fill: 'tozeroy',
+      fillcolor: 'rgba(6,182,212,0.12)',
+      line: { color: 'rgba(0,0,0,0)', width: 0 },
+      hoverinfo: 'skip',
+      showlegend: false
+    };
+
+    const markerTrace = {
+      x: kwLabels,
+      y: kwValues,
+      mode: 'markers',
+      marker: { color: '#f97316', size: 4, line:{color:'#fff',width:1} },
+      hovertemplate: '<b>%{x}</b><br>⚡ Power: %{y:.3f} kWh<extra></extra>',
+      showlegend: false
+    };
+
+    const avgTrace = {
+      x: kwLabels,
+      y: kwLabels.map(() => avg),
+      mode: 'lines',
+      line: { color: 'rgba(139,154,184,0.5)', width: 1.8, dash: 'dash' },
+      hovertemplate: 'Average: %{y:.2f} kW<extra></extra>',
+      showlegend: false
+    };
+
+    Plotly.newPlot('powerChart',
+      [fillTrace, ...segTraces, markerTrace, avgTrace],
+      plyLayout({
+        yaxis: {
+          gridcolor: 'rgba(6,182,212,0.07)',
+          tickfont: {color:'#06b6d4', size:9},
+          ticksuffix: ' kWh',
+          linecolor:'rgba(255,255,255,0.07)',
+          zerolinecolor:'rgba(255,255,255,0.07)'
+        },
+        xaxis: {
+          gridcolor: 'rgba(255,255,255,0.03)',
+          tickfont: {color: PLY_TICK, size:9},
+          nticks: 14,
+          linecolor:'rgba(255,255,255,0.07)',
+          zerolinecolor:'rgba(255,255,255,0.07)'
+        },
+        margin: PLY_MARGIN_SLIM
+      }),
+      PLY_CONFIG
+    );
+  }
+
+  // CHART 2: Energy Readings
+  if(sampledKwhValues.length > 0){
+    Plotly.newPlot('rawKwhChart',
+      [{
+        x: sampledLabels,
+        y: sampledKwhValues,
+        mode: 'lines',
+        fill: 'tozeroy',
+        fillcolor: 'rgba(6,182,212,0.12)',
+        line: { color: '#06b6d4', width: 2, shape:'spline', smoothing:0.3 },
+        hovertemplate: 'Time: %{x}<br>🔋 kWh: %{y:.3f} kWh<extra></extra>'
+      }],
+      plyLayout({
+        yaxis: {
+          range: [Math.max(0, Math.min(...sampledKwhValues) - (Math.max(...sampledKwhValues) - Math.min(...sampledKwhValues)) * 0.1),
+                  Math.max(...sampledKwhValues) + (Math.max(...sampledKwhValues) - Math.min(...sampledKwhValues)) * 0.1],
+          gridcolor: 'rgba(6,182,212,0.08)',
+          tickfont: {color: PLY_TICK, size:9},
+          ticksuffix: ' kWh',
+          title: {text:'Kilowatt-hours (kWh)', font:{color:'#8b9ab8',size:9}},
+          linecolor:'rgba(255,255,255,0.07)',
+          zerolinecolor:'rgba(255,255,255,0.07)'
+        },
+        xaxis: {
+          gridcolor: 'rgba(255,255,255,0.03)',
+          tickfont: {color: PLY_TICK, size:9},
+          nticks: 12,
+          title: {text:'Time of Day', font:{color:'#8b9ab8',size:9}},
+          linecolor:'rgba(255,255,255,0.07)',
+          zerolinecolor:'rgba(255,255,255,0.07)'
+        },
+        margin: {l:90, r:20, t:10, b:40}
+      }),
+      PLY_CONFIG
+    );
+  }
+}
+
+// ══════════════════════════════════════
+// WEEK VIEW — Plotly
+// ══════════════════════════════════════
+async function renderWeekView(area, tableName){
+  const start=weekStart(S.date), end=weekEnd(S.date);
+  let data;
+  try{
+    const res=await fetch(`${API}/machine/${tableName}/range?start=${start}&end=${end}&period=week`);
+    data=await res.json();
+  }catch(e){ area.innerHTML=`<div class="error-msg">⚠ ${e.message}</div>`; return; }
+
+  const rows=data.rows||[];
+  if(rows.length===0){ area.innerHTML='<div class="loading-msg" style="height:300px">No data for this week</div>'; return; }
+
+  const dayColors=['#ef4444','#3b82f6','#22c55e','#a855f7','#06b6d4','#eab308','#f97316'];
+  const labels=rows.map(r=>{ const d=new Date(r.day); return d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric'}); });
+  const kwhData=rows.map(r=>parseFloat(r.kwh_consumed||0));
+  const peakData=rows.map(r=>parseFloat(r.peak_kwh||0));
+  const cumPeakData=peakData.reduce((acc,v,i)=>{ acc.push((acc[i-1]||0)+v); return acc; },[]);
+
+  // Bar colours per day (matching original dayColors array)
+  const barColors     = labels.map((_,i) => dayColors[i % dayColors.length] + 'bb');
+  const barBorderColors = labels.map((_,i) => dayColors[i % dayColors.length]);
+
+  area.innerHTML=`
+    <div class="chart-panel">
+      <div class="cpanel-hdr">
+        <div class="cpanel-title"><div class="cpanel-dot" style="background:var(--accent)"></div>Daily Energy — kWH per Day</div>
+        <div class="cpanel-legend">
+          <div class="leg-item"><div class="leg-bar" style="background:#f97316"></div>kWh</div>
+          <div class="leg-item"><div class="leg-bar" style="background:#a855f7"></div>Peak kWh</div>
+        </div>
+      </div>
+      <div class="cpanel-body">
+        <div id="wkDaily" class="plotly-chart"></div>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="chart-panel">
+        <div class="cpanel-hdr"><div class="cpanel-title"><div class="cpanel-dot" style="background:var(--purple)"></div>Peak kWh per Day</div></div>
+        <div class="cpanel-body">
+          <div id="wkPeak" class="plotly-chart"></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  await new Promise(resolve => setTimeout(resolve, 60));
+
+  // wkDaily: bar (kWh) + line (Peak kWh) — dual axis
+  Plotly.newPlot('wkDaily',
+    [
+      {
+        x: labels, y: kwhData,
+        type: 'bar',
+        name: 'kWh',
+        marker: { color: barColors, line: {color: barBorderColors, width: 2} },
+        yaxis: 'y',
+        hovertemplate: '%{x}<br>kWh: %{y:.2f}<extra></extra>'
+      },
+      {
+        x: labels,
+        y: peakData,
+        type: 'scatter', mode: 'lines+markers',
+        name: 'Peak kWh',
+        line: { color: '#a855f7', width: 2.5, shape:'spline', smoothing:0.5 },
+        marker: { color: '#a855f7', size: 5 },
+        fill: 'none',
+        yaxis: 'y2',
+        hovertemplate: '%{x}<br>Peak kWh: %{y:.2f} kWh<extra></extra>'
+      }
+    ],
+    (()=>{ const pMin=Math.min(...peakData), pMax=Math.max(...peakData), pPad=(pMax-pMin)*0.3||pMax*0.1||1; return plyLayout({
+      showlegend: false,
+      yaxis:  { gridcolor:'rgba(249,115,22,0.06)', tickfont:{color:'#f97316',size:9}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      yaxis2: { overlaying:'y', side:'right', showgrid:false, range:[pMin-pPad, pMax+pPad], tickfont:{color:'#a855f7',size:9}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      xaxis:  { gridcolor:'rgba(255,255,255,0.04)', tickfont:{color: PLY_TICK, size:10}, linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      barmode: 'group',
+      margin: {l:50, r:60, t:10, b:40}
+    }); })(),
+    PLY_CONFIG
+  );
+
+  // wkPeak: bar per day with per-day colors
+  Plotly.newPlot('wkPeak',
+    [{
+      x: labels, y: peakData,
+      type: 'bar',
+      marker: { color: barColors.map(c=>c.slice(0,-2)+'88'), line:{color: barBorderColors, width:2} },
+      hovertemplate: '%{x}<br>Peak kWh: %{y:.2f}<extra></extra>',
+      showlegend: false
+    }],
+    plyLayout({
+      xaxis: { gridcolor:'rgba(255,255,255,0.04)', tickfont:{color: PLY_TICK, size:9}, linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      yaxis: { gridcolor:'rgba(168,85,247,0.07)', tickfont:{color:'#a855f7',size:9}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      margin: PLY_MARGIN_SLIM
+    }),
+    PLY_CONFIG
+  );
+}
+
+// ══════════════════════════════════════
+// MONTH VIEW — Plotly
+// ══════════════════════════════════════
+async function renderMonthView(area, tableName){
+  const start=monthStart(S.date), end=monthEnd(S.date);
+  let data;
+  try{
+    const res=await fetch(`${API}/machine/${tableName}/range?start=${start}&end=${end}&period=month`);
+    data=await res.json();
+  }catch(e){ area.innerHTML=`<div class="error-msg">⚠ ${e.message}</div>`; return; }
+
+  const rows=data.rows||[];
+  if(rows.length===0){ area.innerHTML='<div class="loading-msg" style="height:300px">No data for this month</div>'; return; }
+
+  const kwhArr=rows.map(r=>parseFloat(r.kwh_consumed||0));
+  const maxKwh=Math.max(...kwhArr,1);
+  const labels=rows.map(r=>new Date(r.day).getDate());
+  const peakArr=rows.map(r=>parseFloat(r.peak_kwh||0));
+  const cumPeakArr=peakArr.reduce((acc,v,i)=>{ acc.push((acc[i-1]||0)+v); return acc; },[]);
+  const yr=S.date.getFullYear(), mo=S.date.getMonth()+1;
+  const days1st=new Date(yr,mo-1,1).getDay();
+  const dayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+// Build a map from day-number → row data
+const rowByDay = {};
+rows.forEach(r => {
+  const day = new Date(r.day).getDate();
+  rowByDay[day] = r;
+});
+
+const daysInMonth = new Date(yr, mo, 0).getDate();
+
+let heatHtml = `<div class="heat-grid">`;
+dayNames.forEach(n => heatHtml += `<div class="heat-day-lbl">${n}</div>`);
+
+// Blank cells before the 1st
+for(let i = 0; i < days1st; i++) heatHtml += `<div></div>`;
+
+// One cell per calendar day
+for(let day = 1; day <= daysInMonth; day++){
+  const r = rowByDay[day];
+  if(!r){
+    // No data for this day — render an empty placeholder cell
+    heatHtml += `<div class="heat-cell" style="background:rgba(255,255,255,0.02);border-color:rgba(255,255,255,0.04)">
+      <div class="heat-dn" style="color:var(--t3)">${day}</div>
+    </div>`;
+  } else {
+    const kwh = parseFloat(r.kwh_consumed || 0);
+    const ratio = kwh / maxKwh;
+    const alpha = (0.15 + ratio * 0.65).toFixed(2);
+    const bAlpha = (0.08 + ratio * 0.45).toFixed(2);
+    heatHtml += `<div class="heat-cell" style="background:rgba(249,115,22,${alpha});border-color:rgba(249,115,22,${bAlpha})" title="Day ${day}: ${kwh.toFixed(2)} kWh">
+      <div class="heat-dn">${day}</div>
+      <div class="heat-kwh">${kwh.toFixed(1)}</div>
+      ${kwh > 0 ? `<div class="heat-bar" style="width:${Math.max(20, ratio * 100).toFixed(0)}%"></div>` : ''}
+    </div>`;
+  }
+}
+heatHtml += `</div>`;
+
+  // Bar colours proportional to kWh (matching original: rgba(249,115,22, alpha))
+  const barColors = kwhArr.map(v => {
+    const alpha = (0.25 + (v/maxKwh)*0.6).toFixed(2);
+    return `rgba(249,115,22,${alpha})`;
+  });
+
+  area.innerHTML=`
+    <div class="chart-panel">
+      <div class="cpanel-hdr">
+        <div class="cpanel-title"><div class="cpanel-dot" style="background:var(--accent)"></div>Monthly Energy Trend — Daily kWH</div>
+        <div class="cpanel-legend">
+          <div class="leg-item"><div class="leg-bar" style="background:#f97316"></div>kWh/day</div>
+          <div class="leg-item"><div class="leg-bar" style="background:#a855f7"></div>Peak kWh</div>
+        </div>
+      </div>
+      <div class="cpanel-body">
+        <div id="moTrend" class="plotly-chart"></div>
+      </div>
+    </div>
+    <div class="chart-panel">
+      <div class="cpanel-hdr"><div class="cpanel-title"><div class="cpanel-dot" style="background:var(--cyan)"></div>Monthly Energy Heat Calendar</div></div>
+      ${heatHtml}
+    </div>
+  `;
+
+  await new Promise(resolve => setTimeout(resolve, 60));
+
+  Plotly.newPlot('moTrend',
+    [
+      {
+        x: labels, y: kwhArr.map(v=>+v.toFixed(3)),
+        type: 'bar',
+        name: 'kWh',
+        marker: { color: barColors, line:{color:'rgba(249,115,22,0.7)',width:1} },
+        yaxis: 'y',
+        hovertemplate: 'Day %{x}<br>kWh: %{y:.3f}<extra></extra>'
+      },
+      {
+        x: labels,
+        y: peakArr.map(v=>+v.toFixed(3)),
+        type: 'scatter', mode: 'lines+markers',
+        name: 'Peak kWh',
+        line: { color: '#a855f7', width: 2, shape:'spline', smoothing:0.5 },
+        marker: { color: '#a855f7', size: 2 },
+        fill: 'none',
+        yaxis: 'y2',
+        hovertemplate: 'Day %{x}<br>Peak kWh: %{y:.3f} kWh<extra></extra>'
+      }
+    ],
+    (()=>{ const pMin=Math.min(...peakArr), pMax=Math.max(...peakArr), pPad=(pMax-pMin)*0.3||pMax*0.1||1; return plyLayout({
+      showlegend: false,
+      yaxis:  { gridcolor:'rgba(249,115,22,0.06)', tickfont:{color:'#f97316',size:8}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      yaxis2: { overlaying:'y', side:'right', showgrid:false, range:[pMin-pPad, pMax+pPad], tickfont:{color:'#a855f7',size:8}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      // xaxis:  { gridcolor:'rgba(255,255,255,0.03)', tickfont:{color: PLY_TICK, size:8}, linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      xaxis:  { gridcolor:'rgba(255,255,255,0.03)', tickfont:{color: PLY_TICK, size:7}, tickmode:'array', tickvals: labels, ticktext: labels.map(String), linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      barmode: 'group',
+      margin: {l:50, r:60, t:10, b:40}
+    }); })(),
+    PLY_CONFIG
+  );
+}
+
+// ══════════════════════════════════════
+// CONSUMPTION VIEW — Plotly
+// ══════════════════════════════════════
+async function renderConsumptionView(area, tableName){
+  const start=monthStart(new Date()), end=monthEnd(new Date());
+  let data;
+  try{
+    const res=await fetch(`${API}/machine/${tableName}/range?start=${start}&end=${end}&period=month`);
+    data=await res.json();
+  }catch(e){ area.innerHTML=`<div class="error-msg">⚠ ${e.message}</div>`; return; }
+
+  const rows=data.rows||[];
+  const totalKwh=rows.reduce((a,b)=>a+parseFloat(b.kwh_consumed||0),0);
+  const workKwh=+(totalKwh*0.72).toFixed(2);
+  const offKwh=+(totalKwh*0.28).toFixed(2);
+  const peakKwh=+(totalKwh*0.15).toFixed(2);
+
+  area.innerHTML=`
+    <div class="cons-grid">
+      <div class="chart-panel">
+        <div class="cpanel-hdr"><div class="cpanel-title"><div class="cpanel-dot" style="background:var(--accent)"></div>Energy Breakdown</div></div>
+        <div class="cpanel-body" style="display:flex;flex-direction:column;align-items:center;gap:.6rem">
+          <div id="conDonut" class="plotly-chart" style="height:200px;width:100%"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;width:100%">
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:.45rem .55rem">
+              <div style="font-size:.6rem;color:var(--t2)">Working Hours</div>
+              <div style="font-family:var(--fM);font-size:.85rem;color:var(--accent)">${workKwh} kWh</div>
+            </div>
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:.45rem .55rem">
+              <div style="font-size:.6rem;color:var(--t2)">Off-Peak Hours</div>
+              <div style="font-family:var(--fM);font-size:.85rem;color:var(--cyan)">${offKwh} kWh</div>
+            </div>
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:.45rem .55rem">
+              <div style="font-size:.6rem;color:var(--t2)">Peak Hours</div>
+              <div style="font-family:var(--fM);font-size:.85rem;color:var(--red)">${peakKwh} kWh</div>
+            </div>
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:.45rem .55rem">
+              <div style="font-size:.6rem;color:var(--t2)">Total Month</div>
+              <div style="font-family:var(--fM);font-size:.85rem;color:var(--green)">${totalKwh.toFixed(2)} kWh</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  await new Promise(resolve => setTimeout(resolve, 60));
+
+  // Donut — Plotly pie with hole
+  Plotly.newPlot('conDonut',
+    [{
+      values: [workKwh, offKwh, peakKwh],
+      labels: ['Working Hours','Off-Peak','Peak Hours'],
+      type: 'pie',
+      hole: 0.68,
+      marker: {
+        colors: ['rgba(249,115,22,0.85)', 'rgba(6,182,212,0.8)', 'rgba(239,68,68,0.75)'],
+        line: { color: ['#f97316','#06b6d4','#ef4444'], width: 2 }
+      },
+      hovertemplate: '%{label}<br>%{value:.2f} kWh<br>%{percent}<extra></extra>',
+      textinfo: 'none'
+    }],
+    plyLayout({
+      showlegend: true,
+      legend: {
+        font: {color:'#8b9ab8', size:9, family:"'Inter',sans-serif"},
+        orientation: 'h',
+        y: -0.15, x: 0.5, xanchor:'center'
+      },
+      margin: {l:10, r:10, t:10, b:30}
+    }),
+    PLY_CONFIG
+  );
+
+  // Consumption trend: bar + 7-day avg line
+  if(rows.length > 0){
+    const kwhArr = rows.map(r => parseFloat(r.kwh_consumed||0));
+    const dayLabels = rows.map(r => new Date(r.day).getDate());
+    const avg7 = kwhArr.map((_,i) =>
+      i < 6 ? null : +(kwhArr.slice(i-6,i+1).reduce((a,b)=>a+b,0)/7).toFixed(3)
+    );
+
+    Plotly.newPlot('conTrend',
+      [
+        {
+          x: dayLabels, y: kwhArr.map(v=>+v.toFixed(3)),
+          type: 'bar',
+          name: 'Daily kWh',
+          marker: { color: 'rgba(249,115,22,0.6)', line:{color:'#f97316',width:1} },
+          yaxis: 'y',
+          hovertemplate: 'Day %{x}<br>kWh: %{y:.3f}<extra></extra>'
+        },
+        {
+          x: dayLabels, y: avg7,
+          type: 'scatter', mode: 'lines',
+          name: '7-Day Avg',
+          line: { color: '#22c55e', width: 2, shape:'spline', smoothing:0.5 },
+          connectgaps: true,
+          yaxis: 'y',
+          hovertemplate: 'Day %{x}<br>7-day avg: %{y:.3f}<extra></extra>'
+        }
+      ],
+      plyLayout({
+        showlegend: false,
+        yaxis: { gridcolor:'rgba(249,115,22,0.06)', tickfont:{color:'#f97316',size:8}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+        xaxis: { gridcolor:'rgba(255,255,255,0.03)', tickfont:{color: PLY_TICK, size:8}, linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+        margin: PLY_MARGIN
+      }),
+      PLY_CONFIG
+    );
+  }
+}
+// ══════════════════════════════════════
+// MAIN METER DETAIL
+// ══════════════════════════════════════
+const MM = {
+  period: 'day',
+  date: new Date(),
+  refreshTimer: null
+};
+
+function openMainMeterDetail(){
+  hideTooltip(); stopAnim();
+  document.getElementById('mainView').style.display = 'none';
+  document.getElementById('mainMeterView').style.display = 'flex';
+  MM.period = 'day';
+  MM.date = new Date();
+  updateMMDateLabel();
+  renderMMChartArea();
+  startMMRefresh(); // today by default, so refresh is fine
+}
+
+function closeMainMeterDetail(){
+  stopMMRefresh();
+  document.getElementById('mainMeterView').style.display = 'none';
+  document.getElementById('mainView').style.display = 'flex';
+  requestAnimationFrame(()=>requestAnimationFrame(buildFlow));
+}
+
+function startMMRefresh(){
+  stopMMRefresh();
+  MM.refreshTimer = setInterval(()=>{
+    renderMMChartArea();
+    document.getElementById('mmLastRefresh').textContent =
+      new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const badge = document.getElementById('mmLiveBadge');
+    badge.style.color = '#22c55e';
+    setTimeout(()=>{ badge.style.color = ''; }, 500);
+  }, 5000);
+}
+
+function stopMMRefresh(){
+  if(MM.refreshTimer){ clearInterval(MM.refreshTimer); MM.refreshTimer = null; }
+}
+
+function setMMPeriod(p){
+  MM.period = p;
+  ['day','week','month'].forEach(x=>{
+    document.getElementById('mmPt'+x.charAt(0).toUpperCase()+x.slice(1))
+      .classList.toggle('active', x === p);
+  });
+  updateMMDateLabel();
+  renderMMChartArea();
+}
+
+function navigateMMDate(dir){
+  if(MM.period === 'day') MM.date.setDate(MM.date.getDate() + dir);
+  else if(MM.period === 'week') MM.date.setDate(MM.date.getDate() + dir * 7);
+  else MM.date.setMonth(MM.date.getMonth() + dir);
+  updateMMDateLabel();
+
+  // Stop refresh if navigated away from today, restart if back on today
+  const today = new Date();
+  const isToday = dateStr(MM.date) === dateStr(today);
+  if(isToday){
+    startMMRefresh();
+  } else {
+    stopMMRefresh();
+  }
+
+  renderMMChartArea();
+}
+
+function updateMMDateLabel(){
+  const d = MM.date;
+  if(MM.period === 'day')
+    document.getElementById('mmDateLbl').textContent =
+      d.toLocaleDateString('en-IN',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  else if(MM.period === 'week'){
+    const s = new Date(d); s.setDate(d.getDate()-d.getDay());
+    const e = new Date(s); e.setDate(s.getDate()+6);
+    document.getElementById('mmDateLbl').textContent =
+      s.toLocaleDateString('en-IN',{day:'2-digit',month:'short'})+' – '+
+      e.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  } else {
+    document.getElementById('mmDateLbl').textContent =
+      d.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  }
+}
+
+async function renderMMChartArea(){
+  const area = document.getElementById('mmChartArea');
+  area.innerHTML = '<div class="loading-msg">Loading…</div>';
+  const fmt  = (v) => (v !== null && v !== undefined) ? Number(v).toFixed(3) : '—';
+  const date = dateStr(MM.date);
+  area.innerHTML = '<div class="loading-msg">Loading…</div>';
+  document.getElementById('mmTotalKwh').textContent = '—';
+  document.getElementById('mmSubTotal').textContent = '—';
+  document.getElementById('mmDiff').textContent     = '—';
+  document.getElementById('mmSbMain').textContent   = '—';
+  document.getElementById('mmSbSub').textContent    = '—';
+  document.getElementById('mmBadge').textContent    = '—';
+  const today = dateStr(new Date());
+  const isToday = date === today;
+
+  // If today, use live S values (already fetched by fetchMachines)
+  // If past date, fetch from API for that specific date
+  let mainKwh  = null;
+  let subTotal = null;
+  let diff     = null;
+  let balanced = null;
+
+  if(isToday){
+    // Use live global state
+    mainKwh  = S.outputKw;
+    subTotal = S.submeterTotal;
+    diff     = S.diff;
+    balanced = S.balanced;
+  } else {
+    // Fetch main meter consumption for selected date
+    try {
+      const res  = await fetch(`${API}/mainmeter/range?start=${date}&end=${date}&period=week`);
+      const data = await res.json();
+      const rows = data.rows || [];
+      if(rows.length > 0){
+        mainKwh = parseFloat(rows[0].kwh_consumed || 0);
+        MM._mainKwh = mainKwh;
+      }
+    } catch(e){ console.warn('Main meter fetch failed', e); }
+
+    // Fetch each submeter for selected date in parallel
+    try {
+      const subResults = await Promise.all(
+        S.machines.map(m =>
+          fetch(`${API}/machine/${m.name}/range?start=${date}&end=${date}&period=week`)
+            .then(r => r.json())
+            .catch(() => ({ rows: [] }))
+        )
+      );
+      const subValues = subResults.map(r => {
+        const rows = r.rows || [];
+        return rows.length > 0 ? parseFloat(rows[0].kwh_consumed || 0) : null;
+      });
+
+      // Store per-machine values for the chart
+      MM._subMachines = S.machines.map((m, i) => ({
+        name: m.name,
+        kw:   subValues[i]
+      }));
+
+      subTotal = subValues.every(v => v === null)
+        ? null
+        : parseFloat(subValues.filter(v => v !== null).reduce((a,b) => a+b, 0).toFixed(3));
+
+      if(mainKwh !== null && subTotal !== null){
+        diff     = parseFloat(Math.abs(mainKwh - subTotal).toFixed(3));
+        balanced = diff <= 5;
+      }
+    } catch(e){ console.warn('Submeter fetch failed', e); }
+  }
+
+  // Update sidebar
+  document.getElementById('mmTotalKwh').textContent = fmt(mainKwh) + (mainKwh !== null ? ' kWh' : '');
+  document.getElementById('mmSubTotal').textContent = fmt(subTotal) + (subTotal !== null ? ' kWh' : '');
+  document.getElementById('mmDiff').textContent     = fmt(diff) + (diff !== null ? ' kWh' : '');
+  document.getElementById('mmSbMain').textContent   = fmt(mainKwh) + ' kWh';
+  document.getElementById('mmSbSub').textContent    = fmt(subTotal) + ' kWh';
+  document.getElementById('mmSbTime').textContent   =
+    new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+
+  const badge = document.getElementById('mmBadge');
+  if(diff !== null){
+    if(balanced){
+      badge.style.background = 'rgba(34,197,94,.15)';
+      badge.style.border     = '1px solid rgba(34,197,94,.3)';
+      badge.style.color      = 'var(--green)';
+      badge.textContent      = '✅ Balanced';
+    } else {
+      badge.style.background = 'rgba(239,68,68,.15)';
+      badge.style.border     = '1px solid rgba(239,68,68,.3)';
+      badge.style.color      = 'var(--red)';
+      badge.textContent      = '⚠ Not Balanced';
+    }
+  } else {
+    badge.style.background = 'transparent';
+    badge.style.border     = '1px solid var(--border)';
+    badge.style.color      = 'var(--t3)';
+    badge.textContent      = '—';
+  }
+
+  if(MM.period === 'day')       await renderMMDayView(area, isToday);
+  else if(MM.period === 'week') await renderMMWeekView(area);
+  else                          await renderMMMonthView(area);
+}
+
+
+async function renderMMDayView(area, isToday){
+  const date = dateStr(MM.date);
+  let data;
+  try{
+    const res = await fetch(`${API}/mainmeter/range?start=${date}&period=day`);
+    data = await res.json();
+  } catch(e){ area.innerHTML = `<div class="error-msg">⚠ ${e.message}</div>`; return; }
+
+  const kwSeries = data.kw_series || [];
+  if(kwSeries.length === 0){
+    area.innerHTML = '<div class="loading-msg" style="height:300px">No data for this day</div>';
+    return;
+  }
+
+  const kwValues  = kwSeries.map(r => r.kw);
+  const totalKwh  = kwValues.reduce((a,b) => a+b, 0).toFixed(3);
+
+  // Use MM._subMachines if past date, else S.machines for today
+  const machinesForChart = isToday
+    ? S.machines
+    : (MM._subMachines || S.machines);
+
+  area.innerHTML = `
+    <div class="kpi-row" style="grid-template-columns:repeat(1,1fr);margin-bottom:.85rem">
+      <div class="kpi-card">
+        <div class="kpi-val" style="color:var(--accent)">${totalKwh}</div>
+        <div class="kpi-lbl">Total Consumed</div>
+        <div class="kpi-unit">kWh</div>
+      </div>
+    </div>
+    <div class="chart-panel">
+      <div class="cpanel-hdr">
+        <div class="cpanel-title">
+          <div class="cpanel-dot" style="background:var(--green)"></div>
+          Sub Meters vs Main Meter
+          ${!isToday ? `<span style="font-size:.65rem;color:var(--t2);margin-left:.5rem">(${date})</span>` : ''}
+        </div>
+      </div>
+      <div class="cpanel-body">
+        <div id="mmCompareChart" class="plotly-chart" style="height:220px"></div>
+      </div>
+    </div>
+  `;
+
+  await new Promise(resolve => setTimeout(resolve, 60));
+
+  const mainVal = isToday
+    ? (S.outputKw || 0)
+    : (MM._mainKwh || 0);
+
+  const subNames = machinesForChart.map(m => m.name);
+  const subVals  = machinesForChart.map(m => m.kw || 0);
+
+  Plotly.newPlot('mmCompareChart',
+    [
+      {
+        x: ['Main Meter'], y: [mainVal],
+        type: 'bar',
+        marker: { color:'rgba(249,115,22,0.8)', line:{color:'#f97316',width:2} },
+        name: 'Main',
+        hovertemplate: '%{x}<br>%{y:.3f} kWh<extra></extra>'
+      },
+      {
+        x: subNames, y: subVals,
+        type: 'bar',
+        marker: { color:'rgba(34,197,94,0.7)', line:{color:'#22c55e',width:1} },
+        name: 'Sub Meters',
+        hovertemplate: '%{x}<br>%{y:.3f} kWh<extra></extra>'
+      }
+    ],
+    plyLayout({
+      barmode: 'group',
+      showlegend: false,
+      yaxis: { gridcolor:'rgba(255,255,255,0.05)', tickfont:{color:PLY_TICK,size:9}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      xaxis: { gridcolor:'rgba(255,255,255,0.03)', tickfont:{color:PLY_TICK,size:8}, linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      margin: PLY_MARGIN
+    }),
+    PLY_CONFIG
+  );
+}
+
+async function renderMMWeekView(area){
+  const start = weekStart(MM.date), end = weekEnd(MM.date);
+  let data;
+  try{
+    const res = await fetch(`${API}/mainmeter/range?start=${start}&end=${end}&period=week`);
+    data = await res.json();
+  } catch(e){ area.innerHTML = `<div class="error-msg">⚠ ${e.message}</div>`; return; }
+
+  const rows = data.rows || [];
+  if(rows.length === 0){ area.innerHTML = '<div class="loading-msg" style="height:300px">No data for this week</div>'; return; }
+
+  const labels = rows.map(r => { const d = new Date(r.day); return d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric'}); });
+  const kwhArr = rows.map(r => parseFloat(r.kwh_consumed || 0));
+  const dayColors = ['#ef4444','#3b82f6','#22c55e','#a855f7','#06b6d4','#eab308','#f97316'];
+
+  area.innerHTML = `
+    <div class="chart-panel">
+      <div class="cpanel-hdr"><div class="cpanel-title"><div class="cpanel-dot" style="background:var(--accent)"></div>Main Meter — Weekly Consumption</div></div>
+      <div class="cpanel-body"><div id="mmWeekChart" class="plotly-chart"></div></div>
+    </div>
+  `;
+  await new Promise(resolve => setTimeout(resolve, 60));
+
+  Plotly.newPlot('mmWeekChart',
+    [{
+      x: labels, y: kwhArr,
+      type: 'bar',
+      marker: { color: labels.map((_,i) => dayColors[i%dayColors.length]+'bb'), line:{color: labels.map((_,i) => dayColors[i%dayColors.length]), width:2} },
+      hovertemplate: '%{x}<br>%{y:.3f} kWh<extra></extra>',
+      showlegend: false
+    }],
+    plyLayout({
+      yaxis: { gridcolor:'rgba(249,115,22,0.06)', tickfont:{color:'#f97316',size:9}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      xaxis: { gridcolor:'rgba(255,255,255,0.04)', tickfont:{color:PLY_TICK,size:10}, linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      margin: PLY_MARGIN
+    }),
+    PLY_CONFIG
+  );
+}
+
+async function renderMMMonthView(area){
+  const start = monthStart(MM.date), end = monthEnd(MM.date);
+  let data;
+  try{
+    const res = await fetch(`${API}/mainmeter/range?start=${start}&end=${end}&period=month`);
+    data = await res.json();
+  } catch(e){ area.innerHTML = `<div class="error-msg">⚠ ${e.message}</div>`; return; }
+
+  const rows = data.rows || [];
+  if(rows.length === 0){ area.innerHTML = '<div class="loading-msg" style="height:300px">No data for this month</div>'; return; }
+
+  const labels  = rows.map(r => new Date(r.day).getDate());
+  const kwhArr  = rows.map(r => parseFloat(r.kwh_consumed || 0));
+  const maxKwh  = Math.max(...kwhArr, 1);
+  const barColors = kwhArr.map(v => { const a = (0.25+(v/maxKwh)*0.6).toFixed(2); return `rgba(249,115,22,${a})`; });
+
+  area.innerHTML = `
+    <div class="chart-panel">
+      <div class="cpanel-hdr"><div class="cpanel-title"><div class="cpanel-dot" style="background:var(--accent)"></div>Main Meter — Monthly Consumption</div></div>
+      <div class="cpanel-body"><div id="mmMonthChart" class="plotly-chart"></div></div>
+    </div>
+  `;
+  await new Promise(resolve => setTimeout(resolve, 60));
+
+  Plotly.newPlot('mmMonthChart',
+    [{
+      x: labels, y: kwhArr.map(v => +v.toFixed(3)),
+      type: 'bar',
+      marker: { color: barColors, line:{color:'rgba(249,115,22,0.7)',width:1} },
+      hovertemplate: 'Day %{x}<br>%{y:.3f} kWh<extra></extra>',
+      showlegend: false
+    }],
+    plyLayout({
+      yaxis: { gridcolor:'rgba(249,115,22,0.06)', tickfont:{color:'#f97316',size:8}, ticksuffix:' kWh', linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      xaxis: { gridcolor:'rgba(255,255,255,0.03)', tickfont:{color:PLY_TICK,size:7}, tickmode:'array', tickvals:labels, ticktext:labels.map(String), linecolor:'rgba(255,255,255,0.07)', zerolinecolor:'rgba(255,255,255,0.07)' },
+      margin: {l:50, r:20, t:10, b:40}
+    }),
+    PLY_CONFIG
+  );
+}
+// ── RESIZE ──
+// ── RESIZE ──
+let resizeTimer;
+window.addEventListener('resize',()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{
+    if(document.getElementById('mainView').style.display!=='none') buildFlow();
+    document.querySelectorAll('.plotly-chart').forEach(el=>{
+      try{ Plotly.Plots.resize(el); }catch(e){}
+    });
+  },200);
+});
+
+// ── WEBSOCKET SETUP ──
+const socket = io(API.replace('/api', ''));
+
+socket.on('connect', () => {
+    console.log('WebSocket connected');
+});
+
+socket.on('disconnect', () => {
+    console.log('WebSocket disconnected');
+});
+
+// Live update — fires every time any DB row is inserted
+socket.on('live_update', (data) => {
+    // Update global state
+    S.machines      = data.machines;
+    S.outputKw      = data.output_kw;
+    S.submeterTotal = data.submeter_total;
+    S.diff          = data.diff;
+    S.balanced      = data.balanced;
+
+    // Re-render main view (cards, sidebar, status bar, flow animation)
+    renderMain(data);
+
+    // If main meter detail is open AND showing today → re-render chart
+    const mmView  = document.getElementById('mainMeterView');
+    const isToday = dateStr(MM.date) === dateStr(new Date());
+    if (mmView.style.display !== 'none' && isToday) {
+        renderMMChartArea();
+
+        // Flash the live badge green
+        const badge = document.getElementById('mmLiveBadge');
+        badge.style.color = '#22c55e';
+        setTimeout(() => { badge.style.color = ''; }, 500);
+
+        document.getElementById('mmLastRefresh').textContent =
+            new Date().toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    }
+});
+
+// These are now handled by WebSocket, so make them empty
+function startMMRefresh() {}
+function stopMMRefresh()  {}
+
+// ── INIT ──
+fetchMachines(); // first load via REST, then WebSocket takes over
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
